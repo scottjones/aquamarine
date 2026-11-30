@@ -4,6 +4,7 @@
 #include <aquamarine/backend/DRM.hpp>
 #include <aquamarine/allocator/Swapchain.hpp>
 #include "FormatUtils.hpp"
+#include "ScanoutAlias.hpp"
 #include "Shared.hpp"
 #include <xf86drm.h>
 #include <gbm.h>
@@ -99,6 +100,13 @@ Aquamarine::CGBMBuffer::CGBMBuffer(const SAllocatorBufferParams& params, Hypruti
     if (attrs.format == DRM_FORMAT_INVALID) {
         allocator->backend->log(AQ_LOG_ERROR, "GBM: Failed to allocate a GBM buffer: no format found");
         return;
+    }
+
+    // Scanout planes that offer only the alpha variant of an 8 or 10 bpc format (Apple M5 internal panel):
+    // allocate the A variant when the X variant is requested but not offered.
+    if (const uint32_t alt = scanoutAlphaAlias(FORMATS, attrs.format, params.scanout, CURSOR); alt != DRM_FORMAT_INVALID) {
+        allocator->backend->log(AQ_LOG_DEBUG, std::format("GBM: {} not offered by the scanout plane, using {}", fourccToName(attrs.format), fourccToName(alt)));
+        attrs.format = alt;
     }
 
     bool foundFormat = false;
